@@ -29,6 +29,7 @@ unique cache buster and is confirmed with a **clean request**, so only real cach
 - **Web cache deception**: 11 path tricks (`/account/x.css`, `;.js`, `%2F..%2Fstatic`, `.avif`, encoded newline …) compared **authenticated vs anonymous**.
 - Active scan (optionally only on responses that show cache headers) + context menu.
 - **Fat GET & parameter cloaking** (new in 1.2): keyed query parameters are smuggled in the body of a GET or hidden in excluded parameters (`utm_content=x;lang=evil`) and a clean request confirms the cache served the injected value.
+- **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
 ## How it works
 
@@ -82,7 +83,7 @@ Every issue includes a full description, remediation advice and highlighted requ
 | Automatic (Proxy-driven) analysis | ✅ | ✅ |
 | Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
 
-Community users get every result in the extension's own table — use *Export CSV* to keep them.
+Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
 
 ## Building from source
 

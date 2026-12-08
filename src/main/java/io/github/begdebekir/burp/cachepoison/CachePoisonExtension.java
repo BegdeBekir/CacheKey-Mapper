@@ -62,6 +62,7 @@ public class CachePoisonExtension implements BurpExtension {
             scanOnlyCached.addActionListener(e -> Ui.savePrefBool(api, "cp.only", scanOnlyCached.isSelected()));
             table = new ResultsTable(api, new String[]{"#", "Test", "URL", "Input", "Result", "Cache signals"},
                     new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class, String.class});
+            table.persistIn("table");
             table.setColumnWidths(40, 90, 360, 260, 300, 260);
             JPanel top = new JPanel(new BorderLayout());
             top.add(Ui.header("CachePoison Probe — web cache poisoning & deception",
