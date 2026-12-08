@@ -31,6 +31,14 @@ unique cache buster and is confirmed with a **clean request**, so only real cach
 - **Fat GET & parameter cloaking** (new in 1.2): keyed query parameters are smuggled in the body of a GET or hidden in excluded parameters (`utm_content=x;lang=evil`) and a clean request confirms the cache served the injected value.
 - **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
+## Compared with similar extensions
+
+Param Miner finds unkeyed inputs and Web Cache Deception Scanner covers deception. CachePoison Probe does both with a confirmation step:
+
+- **Poison → clean-request confirmation** with a cache buster, so only real poisoning (served to another request) is reported.
+- **Fat GET and parameter cloaking**, unkeyed headers and parameters.
+- **Web cache deception** with 11 path tricks, compared authenticated vs anonymous.
+
 ## How it works
 
 1. Add a random cache buster so the test has its own cache key.
@@ -84,6 +92,14 @@ Every issue includes a full description, remediation advice and highlighted requ
 | Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
 
 Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
+
+## Security and performance
+
+- **Burp networking only**: every request goes through Burp (upstream proxies, session handling rules and scope apply).
+- **No work on Burp's UI or HTTP threads**: network activity runs in background workers that stop when the extension is unloaded.
+- **Large projects**: evidence is kept in Burp temporary files, site-map walks are limited to the target scope.
+- **Hostile targets**: values from HTTP traffic are never rendered as HTML in the extension's UI, issues or reports.
+- **Offline**: no online service is needed; everything ships in the JAR.
 
 ## Building from source
 
@@ -141,7 +157,7 @@ build.sh / build.ps1                         one-command build without Maven
 | [HeaderHavoc](https://github.com/BegdeBekir/HeaderHavoc) | CORS misconfiguration & Host header injection scanner |
 | **CachePoison-Probe** (this one) | Web cache poisoning & web cache deception |
 | [RaceForge](https://github.com/BegdeBekir/RaceForge) | Race condition / TOCTOU tester (single-packet attack) |
-| [GraphQL-Raider](https://github.com/BegdeBekir/GraphQL-Raider) | GraphQL security testing & schema explorer |
+| [GraphQL-Auditor](https://github.com/BegdeBekir/GraphQL-Auditor) | GraphQL security testing & schema explorer |
 | [SecretSweep](https://github.com/BegdeBekir/SecretSweep) | Secrets, API keys & endpoint discovery in responses |
 | [TakeoverWatch](https://github.com/BegdeBekir/TakeoverWatch) | Subdomain takeover detection (CNAME + fingerprints) |
 | [UploadBreaker](https://github.com/BegdeBekir/UploadBreaker) | File upload restriction bypass & RCE confirmation |
