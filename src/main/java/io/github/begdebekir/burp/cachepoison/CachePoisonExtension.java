@@ -29,6 +29,7 @@ import java.awt.*;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -48,6 +49,7 @@ public class CachePoisonExtension implements BurpExtension {
     private ExecutorService pool;
     private ResultsTable table;
     private JCheckBox scanOnlyCached;
+    private JCheckBox cpdosInScan;
     private final AtomicInteger n = new AtomicInteger();
 
     @Override
@@ -60,6 +62,8 @@ public class CachePoisonExtension implements BurpExtension {
         SwingUtilities.invokeLater(() -> {
             scanOnlyCached = new JCheckBox("Active scan: only test responses that show cache headers", Ui.prefBool(api, "cp.only", true));
             scanOnlyCached.addActionListener(e -> Ui.savePrefBool(api, "cp.only", scanOnlyCached.isSelected()));
+            cpdosInScan = new JCheckBox("Active scan: also test cache-poisoned DoS (cache-busted URLs only)", Ui.prefBool(api, "cp.cpdos", true));
+            cpdosInScan.addActionListener(e -> Ui.savePrefBool(api, "cp.cpdos", cpdosInScan.isSelected()));
             table = new ResultsTable(api, new String[]{"#", "Test", "URL", "Input", "Result", "Cache signals"},
                     new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class, String.class});
             table.persistIn("table");
@@ -68,7 +72,7 @@ public class CachePoisonExtension implements BurpExtension {
             top.add(Ui.header("CachePoison Probe — web cache poisoning & deception",
                     "Right-click a request → <b>CachePoison Probe</b>. Every probe uses its own cache-buster, so real users never get a poisoned page. "
                             + "Poisoning is only reported as confirmed when a clean follow-up request returns the injected value from the cache."), BorderLayout.NORTH);
-            top.add(Ui.row(scanOnlyCached), BorderLayout.SOUTH);
+            top.add(Ui.row(scanOnlyCached, cpdosInScan), BorderLayout.SOUTH);
             JPanel root = new JPanel(new BorderLayout());
             root.add(top, BorderLayout.NORTH);
             root.add(table, BorderLayout.CENTER);
@@ -156,6 +160,49 @@ public class CachePoisonExtension implements BurpExtension {
             }
         }
         issues.addAll(smuggledParams(base, http, toTable));
+        return issues;
+    }
+
+    /**
+     * Cache-poisoned denial of service: a header the cache does not key but the origin rejects (oversized, meta characters, method
+     * override). If the cache stores the error, a clean request with the same URL gets the error too: the page is down for everyone.
+     * Each probe uses its own cache-buster, so only that throw-away URL is affected.
+     */
+    List<AuditIssue> cpdos(HttpRequestResponse base, Http http, boolean toTable) {
+        List<AuditIssue> issues = new ArrayList<>();
+        HttpRequest req = base.request();
+        if (!req.method().equalsIgnoreCase("GET")) return issues;
+        String probeUrl = CacheLogic.withParam(req.path(), "cpcb", Text.rand(8));
+        HttpRequestResponse ok = Net.send(http, req.withPath(probeUrl));
+        if (ok == null || Net.status(ok) >= 400) return issues;
+        int okStatus = Net.status(ok);
+        Set<String> found = new java.util.HashSet<>();
+        for (CacheLogic.CpdosProbe cp : CacheLogic.cpdosProbes()) {
+            if (found.contains(cp.label())) continue;
+            String path = CacheLogic.withParam(req.path(), "cpcb", Text.rand(8));
+            HttpRequestResponse p1 = Net.send(http, Net.setHeader(req.withPath(path), cp.header(), cp.value()));
+            if (p1 == null) continue;
+            int bad = Net.status(p1);
+            if (bad < 400 || bad == okStatus) {
+                if (toTable) row(true, "CPDoS", req, cp.header(), "accepted (" + bad + ")", p1, null);
+                continue;
+            }
+            HttpRequestResponse clean = Net.send(http, req.withPath(path));
+            boolean poisoned = clean != null && Net.status(clean) == bad;
+            row(toTable, "CPDoS", req, cp.header() + (cp.value().length() > 40 ? " (" + cp.value().length() + " bytes)" : ": " + cp.value()),
+                    poisoned ? "POISONED — clean request got the cached " + bad : "origin error " + bad + ", not cached", p1,
+                    poisoned ? ResultsTable.RED : null, clean);
+            if (!poisoned) continue;
+            found.add(cp.label());
+            issues.add(Issues.issue("Cache-poisoned denial of service (" + cp.label() + ")",
+                    "The header " + Issues.code(cp.header() + (cp.value().length() > 40 ? " (" + cp.value().length() + " bytes)" : ": " + cp.value()))
+                            + " made the origin answer <b>" + bad + "</b> instead of " + okStatus + ". The cache stored that error: a normal request for the same "
+                            + "URL without the header was also answered with <b>" + Net.status(clean) + "</b>.<br><br>"
+                            + "An attacker can repeat this for the real URL (without the cache-buster) whenever the cache entry expires and take the page offline for every visitor.",
+                    "Do not cache error responses (or only for a very short time), make the cache reject the same malformed headers as the origin, "
+                            + "and disable method-override headers on the origin.",
+                    POISON_BG, base, AuditIssueSeverity.MEDIUM, AuditIssueConfidence.CERTAIN, p1, clean));
+        }
         return issues;
     }
 
@@ -270,6 +317,7 @@ public class CachePoisonExtension implements BurpExtension {
             if (only && CacheLogic.signals(headers(base)).isEmpty()) return AuditResult.auditResult();
             List<AuditIssue> all = new ArrayList<>(poisoning(base, http, false));
             all.addAll(deception(base, http, false));
+            if (cpdosInScan == null || cpdosInScan.isSelected()) all.addAll(cpdos(base, http, false));
             return AuditResult.auditResult(all);
         }
 
@@ -299,7 +347,9 @@ public class CachePoisonExtension implements BurpExtension {
             poison.addActionListener(e -> sel.forEach(rr -> Workers.run(api, pool, () -> report(poisoning(rr, api.http(), true)))));
             JMenuItem decept = new JMenuItem("CachePoison Probe: test web cache deception");
             decept.addActionListener(e -> sel.forEach(rr -> Workers.run(api, pool, () -> report(deception(rr, api.http(), true)))));
-            return List.of(poison, decept);
+            JMenuItem dos = new JMenuItem("CachePoison Probe: test cache-poisoned denial of service (CPDoS)");
+            dos.addActionListener(e -> sel.forEach(rr -> Workers.run(api, pool, () -> report(cpdos(rr, api.http(), true)))));
+            return List.of(poison, decept, dos);
         }
     }
 }

@@ -28,6 +28,7 @@ unique cache buster and is confirmed with a **clean request**, so only real cach
 - **Poison → confirm** flow: cache buster `cpcb`, poisoned request sent twice, then a **clean request** must return the canary from the cache.
 - **Web cache deception**: 11 path tricks (`/account/x.css`, `;.js`, `%2F..%2Fstatic`, `.avif`, encoded newline …) compared **authenticated vs anonymous**.
 - Active scan (optionally only on responses that show cache headers) + context menu.
+- **Cache-poisoned denial of service (CPDoS)** (new in 1.4): HTTP header oversize (a 20 KB header), meta characters, method-override headers and invalid `X-Forwarded-Port` / `X-Forwarded-Scheme`. If the origin answers with an error and a clean request for the same cache-busted URL gets that error back, the cache stored it — one issue per technique. Only cache-busted URLs are touched, so real users are never affected.
 - **Fat GET & parameter cloaking** (new in 1.2): keyed query parameters are smuggled in the body of a GET or hidden in excluded parameters (`utm_content=x;lang=evil`) and a clean request confirms the cache served the injected value.
 - **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
@@ -38,6 +39,7 @@ Param Miner finds unkeyed inputs and Web Cache Deception Scanner covers deceptio
 - **Poison → clean-request confirmation** with a cache buster, so only real poisoning (served to another request) is reported.
 - **Fat GET and parameter cloaking**, unkeyed headers and parameters.
 - **Web cache deception** with 11 path tricks, compared authenticated vs anonymous.
+- **Cache-poisoned denial of service (CPDoS)** with the same confirmation step.
 
 ## How it works
 
@@ -61,13 +63,14 @@ Param Miner finds unkeyed inputs and Web Cache Deception Scanner covers deceptio
 
 ## Usage
 
-Right-click a request → **CachePoison Probe: test cache poisoning** / **test web cache deception**, or enable the active check.
+Right-click a request → **CachePoison Probe: test cache poisoning** / **test web cache deception** / **test cache-poisoned denial of service (CPDoS)**, or enable the active check.
 
 ## Settings
 
 | Setting | Description |
 |---|---|
 | Active scan: only test responses that show cache headers | Default on — keeps scans fast |
+| Include CPDoS in active scans | Default on |
 
 Settings are stored with Burp's extension preferences and survive restarts.
 
@@ -80,6 +83,7 @@ Settings are stored with Burp's extension preferences and survive restarts.
 | Possible web cache deception | Medium |
 | Unkeyed header candidate reflected | Low |
 | Web cache poisoning via fat GET / parameter cloaking | High |
+| Cache-poisoned denial of service (*technique*) | Medium (Certain) |
 
 Every issue includes a full description, remediation advice and highlighted request/response evidence.
 
@@ -87,9 +91,9 @@ Every issue includes a full description, remediation advice and highlighted requ
 
 | Capability | Professional | Community |
 |---|:---:|:---:|
-| CachePoison Probe tab, context menu, results table | ✅ | ✅ |
-| Automatic (Proxy-driven) analysis | ✅ | ✅ |
-| Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
+| CachePoison Probe tab and context-menu actions | ✅ | ✅ |
+| Active scan check (cache poisoning, deception and CPDoS with clean-request confirmation) | ✅ | — |
+| Issues in the Dashboard / Target tab | ✅ | — |
 
 Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
 

@@ -111,4 +111,19 @@ public final class CacheLogic {
     public static String withParam(String path, String name, String value) {
         return path + (path.contains("?") ? "&" : "?") + name + "=" + value;
     }
+
+    /** A cache-poisoned denial of service technique (CPDoS): a header the cache forwards but the origin rejects. */
+    public record CpdosProbe(String label, String header, String value) {}
+
+    /** HTTP header oversize (HHO), meta character (HMC) and method override (HMO) probes. */
+    public static List<CpdosProbe> cpdosProbes() {
+        return List.of(
+                new CpdosProbe("HTTP header oversize (HHO)", "X-Oversized-Header-1", "A".repeat(20_000)),
+                new CpdosProbe("HTTP meta character (HMC)", "X-Metachar-Header", "\\n"),
+                new CpdosProbe("HTTP method override (HMO)", "X-HTTP-Method-Override", "DELETE"),
+                new CpdosProbe("HTTP method override (HMO)", "X-HTTP-Method", "DELETE"),
+                new CpdosProbe("HTTP method override (HMO)", "X-Method-Override", "DELETE"),
+                new CpdosProbe("Invalid Host port", "X-Forwarded-Port", "abc"),
+                new CpdosProbe("Invalid scheme", "X-Forwarded-Scheme", "nothttp"));
+    }
 }
