@@ -28,6 +28,7 @@ unique cache buster and is confirmed with a **clean request**, so only real cach
 - **Poison → confirm** flow: cache buster `cpcb`, poisoned request sent twice, then a **clean request** must return the canary from the cache.
 - **Web cache deception**: 11 path tricks (`/account/x.css`, `;.js`, `%2F..%2Fstatic`, `.avif`, encoded newline …) compared **authenticated vs anonymous**.
 - Active scan (optionally only on responses that show cache headers) + context menu.
+- **Fat GET & parameter cloaking** (new in 1.2): keyed query parameters are smuggled in the body of a GET or hidden in excluded parameters (`utm_content=x;lang=evil`) and a clean request confirms the cache served the injected value.
 
 ## How it works
 
@@ -69,6 +70,7 @@ Settings are stored with Burp's extension preferences and survive restarts.
 | Web cache deception (*path*) | High |
 | Possible web cache deception | Medium |
 | Unkeyed header candidate reflected | Low |
+| Web cache poisoning via fat GET / parameter cloaking | High |
 
 Every issue includes a full description, remediation advice and highlighted request/response evidence.
 

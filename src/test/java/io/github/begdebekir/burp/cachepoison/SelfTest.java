@@ -27,6 +27,8 @@ public class SelfTest {
         T.eq("withParam existing query", "/a?b=2&x=1", CacheLogic.withParam("/a?b=2", "x", "1"));
         T.eq("header value template", "abc.example", CacheLogic.UNKEYED_HEADERS.get(0).value("abc"));
         T.check("16 header probes", CacheLogic.UNKEYED_HEADERS.size() == 16);
+        T.check("smuggling techniques: fat GET + cloaking", CacheLogic.SMUGGLING.contains(CacheLogic.FAT_GET) && CacheLogic.SMUGGLING.contains("utm_content"));
+        T.eq("cloaking description", "utm_content=x;lang", CacheLogic.describe("utm_content", "lang"));
         T.done();
     }
 }

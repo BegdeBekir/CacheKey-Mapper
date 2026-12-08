@@ -154,6 +154,56 @@ public class CachePoisonExtension implements BurpExtension {
                         Issues.mark(p1, canary, canary), Issues.markResponse(clean, canary)));
             }
         }
+        issues.addAll(smuggledParams(base, http, toTable));
+        return issues;
+    }
+
+    /**
+     * Keyed query parameters smuggled past the cache key:
+     * <ul><li><b>fat GET</b> — the parameter is sent in the body of a GET (the back-end reads it, the cache keys only the URL);</li>
+     * <li><b>parameter cloaking</b> — it is hidden inside an excluded parameter, {@code utm_content=x;lang=evil}: the cache drops the
+     * whole utm_* pair while frameworks that split on ';' (Rails, some Python / Java stacks) still see {@code lang=evil}.</li></ul>
+     */
+    List<AuditIssue> smuggledParams(HttpRequestResponse base, Http http, boolean toTable) {
+        List<AuditIssue> issues = new ArrayList<>();
+        HttpRequest req = base.request();
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        for (var qp : req.parameters()) if (qp.type() == burp.api.montoya.http.message.params.HttpParameterType.URL) names.add(qp.name());
+        for (String name : names) {
+            for (String technique : CacheLogic.SMUGGLING) {
+                String canary = "cp" + Text.rand(6);
+                String keyed = CacheLogic.withParam(req.path(), "cpcb", Text.rand(8));
+                HttpRequest poison = CacheLogic.FAT_GET.equals(technique)
+                        ? Net.setHeader(req.withPath(keyed), "Content-Type", "application/x-www-form-urlencoded").withBody(name + "=" + canary)
+                        : req.withPath(CacheLogic.withParam(keyed, technique, "x;" + name + "=" + canary));
+                HttpRequestResponse p1 = Net.send(http, poison);
+                if (p1 == null || !p1.response().toString().contains(canary)) {
+                    if (toTable && p1 != null) row(true, "Smuggled param", req, CacheLogic.describe(technique, name), "not reflected", p1, null);
+                    continue;
+                }
+                Net.send(http, poison);
+                HttpRequest cleanReq = req.withPath(keyed);
+                if (CacheLogic.FAT_GET.equals(technique)) cleanReq = Net.removeHeaderAll(req.withPath(keyed), "Content-Type").withBody("");
+                HttpRequestResponse clean = Net.send(http, cleanReq);
+                boolean confirmed = clean != null && clean.response().toString().contains(canary);
+                row(toTable, "Smuggled param", req, CacheLogic.describe(technique, name) + " = " + canary,
+                        confirmed ? "POISONED — clean request returned the canary" : "back-end accepts it, not cached", p1,
+                        confirmed ? ResultsTable.RED : ResultsTable.YELLOW, clean);
+                if (confirmed) {
+                    String how = CacheLogic.FAT_GET.equals(technique)
+                            ? "sent in the <b>body of a GET request</b> (fat GET): the back-end reads the body parameter while the cache keys only the URL"
+                            : "hidden inside the excluded parameter " + Issues.code(technique) + " (<b>parameter cloaking</b>, " + Issues.code(technique + "=x;" + name + "=" + canary)
+                            + "): the cache strips the whole pair, the back-end splits on ';' and uses the smuggled value";
+                    issues.add(Issues.issue("Web cache poisoning via " + (CacheLogic.FAT_GET.equals(technique) ? "fat GET" : "parameter cloaking") + " (" + name + ")",
+                            "The keyed parameter " + Issues.code(name) + " was " + how + ". A normal request for the same URL was then served the injected value "
+                                    + Issues.code(canary) + " from the cache, so every visitor can receive attacker-controlled content.",
+                            POISON_FIX + " Reject bodies on GET requests and make the cache and the application parse query strings identically.",
+                            POISON_BG, base, AuditIssueSeverity.HIGH, AuditIssueConfidence.CERTAIN,
+                            Issues.mark(p1, canary, canary), Issues.markResponse(clean, canary)));
+                    break;
+                }
+            }
+        }
         return issues;
     }
 

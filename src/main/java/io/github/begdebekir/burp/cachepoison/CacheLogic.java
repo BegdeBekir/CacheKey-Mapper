@@ -77,6 +77,16 @@ public final class CacheLogic {
 
     public static final List<String> UNKEYED_PARAMS = List.of("utm_source", "utm_medium", "utm_campaign", "utm_content", "fbclid", "gclid", "_", "ref");
 
+    /** Marker for the fat-GET technique in {@link #SMUGGLING}; the other entries are excluded parameters used for cloaking. */
+    public static final String FAT_GET = "fat GET";
+
+    /** Ways to send a keyed parameter that the cache does not see. */
+    public static final List<String> SMUGGLING = List.of(FAT_GET, "utm_content", "utm_source");
+
+    public static String describe(String technique, String param) {
+        return FAT_GET.equals(technique) ? "GET body " + param : technique + "=x;" + param;
+    }
+
     /** Path suffixes for web cache deception (static-looking URLs served with dynamic content). */
     public static List<String[]> deceptionPaths(String pathWithoutQuery, String rand) {
         String p = pathWithoutQuery.endsWith("/") && pathWithoutQuery.length() > 1
