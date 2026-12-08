@@ -1,4 +1,4 @@
-package com.begdebekir.burp.cachepoison;
+package io.github.begdebekir.burp.cachepoison;
 
 import java.util.ArrayList;
 import java.util.List;

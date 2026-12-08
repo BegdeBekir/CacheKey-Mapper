@@ -1,6 +1,6 @@
-package com.begdebekir.burp.cachepoison;
+package io.github.begdebekir.burp.cachepoison;
 
-import com.begdebekir.burp.test.T;
+import io.github.begdebekir.burp.test.T;
 
 import java.util.List;
 
