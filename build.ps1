@@ -1,11 +1,11 @@
-# Builds CachePoison-Probe.jar on Windows: downloads the Burp Montoya API (compile-only), compiles, runs the self-tests and packages the extension.
+# Builds CacheKey-Mapper.jar on Windows: downloads the Burp Montoya API (compile-only), compiles, runs the self-tests and packages the extension.
 # Usage: .\build.ps1            (.\build.ps1 -SkipTests to skip the tests)
 param([switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-$Name = 'CachePoison-Probe'
-$TestClass = 'io.github.begdebekir.burp.cachepoison.SelfTest'
+$Name = 'CacheKey-Mapper'
+$TestClass = 'io.github.begdebekir.burp.cachekeymapper.SelfTest'
 $ApiVersion = '2026.7'
 $ApiJar = "lib/montoya-api-$ApiVersion.jar"
 $ApiUrl = "https://repo1.maven.org/maven2/net/portswigger/burp/extensions/montoya-api/$ApiVersion/montoya-api-$ApiVersion.jar"

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds CachePoison-Probe.jar: downloads the Burp Montoya API (compile-only), compiles, runs the self-tests and packages the extension.
+# Builds CacheKey-Mapper.jar: downloads the Burp Montoya API (compile-only), compiles, runs the self-tests and packages the extension.
 # Usage: ./build.sh            (SKIP_TESTS=1 ./build.sh to skip the tests)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-NAME="CachePoison-Probe"
-TEST_CLASS="io.github.begdebekir.burp.cachepoison.SelfTest"
+NAME="CacheKey-Mapper"
+TEST_CLASS="io.github.begdebekir.burp.cachekeymapper.SelfTest"
 API_VERSION="2026.7"
 API_JAR="lib/montoya-api-$API_VERSION.jar"
 API_URL="https://repo1.maven.org/maven2/net/portswigger/burp/extensions/montoya-api/$API_VERSION/montoya-api-$API_VERSION.jar"
