@@ -166,6 +166,12 @@ public final class SelfTest {
         T.eq("only unkeyed + reflected is risky", 1, Profile.risky(dims).size());
         T.eq("risky dimension", "Query parameter: utm", Profile.risky(dims).get(0).name());
 
+        // ---- settings validation (shown inline in the tab)
+        T.check("valid header list: no problems", KeyProbes.headerProblems("Accept-Encoding, Origin, X-Forwarded-Host").isEmpty());
+        T.eq("bad header name and Host reported", 2, KeyProbes.headerProblems("Bad Header!, Host, Origin").size());
+        T.check("valid waits: no problems", KeyProbes.waitProblems("5, 30, 120").isEmpty());
+        T.eq("non-number, out of range and non-increasing waits reported", 3, KeyProbes.waitProblems("5, abc, 0, 3, 30").size());
+        T.eq("more than 6 waits reported", 1, KeyProbes.waitProblems("1 2 3 4 5 6 7").size());
         T.done();
     }
 }

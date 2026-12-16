@@ -43,7 +43,9 @@ import java.util.function.UnaryOperator;
  * so the cache entries real users receive are never written with probe values.</p>
  */
 public class CacheKeyMapperExtension implements BurpExtension {
-    static final String NAME = "CacheKey Mapper";
+    /** Shown in Burp's Extensions list and the BApp Store; the tab keeps the short name. */
+    static final String NAME = "CacheKey Mapper \u2013 Web Cache Key Profiler";
+    static final String TAB = "CacheKey Mapper";
     static final String MENU = "CacheKey-Mapper: profile this endpoint";
     static final String DEFAULT_HEADERS = "Accept-Encoding, Accept-Language, Origin, User-Agent, Cookie";
     static final String SUMMARY = "Profile summary";
@@ -55,7 +57,7 @@ public class CacheKeyMapperExtension implements BurpExtension {
 
     private MontoyaApi api;
     private ExecutorService pool;
-    private ResultsTable table;
+    private volatile ResultsTable table;
     private final AtomicInteger counter = new AtomicInteger();
     private final AtomicInteger profiled = new AtomicInteger();
     private final AtomicInteger unkeyedCount = new AtomicInteger();
@@ -71,6 +73,7 @@ public class CacheKeyMapperExtension implements BurpExtension {
     private JSpinner delayMs;
     private JSpinner budget;
     private JLabel stats;
+    private JLabel problem;
 
     @Override
     public void initialize(MontoyaApi api) {
@@ -80,7 +83,7 @@ public class CacheKeyMapperExtension implements BurpExtension {
         SwingUtilities.invokeLater(() -> {
             JComponent ui = buildUi();
             Ui.themed(api, ui);
-            api.userInterface().registerSuiteTab(NAME, ui);
+            api.userInterface().registerSuiteTab(TAB, ui);
         });
         api.userInterface().registerContextMenuItemsProvider(new Menu());
         api.extension().registerUnloadingHandler(() -> {
@@ -108,6 +111,15 @@ public class CacheKeyMapperExtension implements BurpExtension {
         delayMs = new JSpinner(new SpinnerNumberModel(parseInt(Ui.pref(api, "ckm.delay", "0"), 0), 0, 10000, 50));
         budget = new JSpinner(new SpinnerNumberModel(parseInt(Ui.pref(api, "ckm.budget", "200"), 200), 20, 5000, 10));
         stats = new JLabel("Profiled: 0 | Unkeyed inputs: 0 | Unkeyed + reflected: 0");
+        problem = Ui.plainLabel(" ");
+        problem.setForeground(new Color(0xC0, 0x30, 0x30));
+        javax.swing.event.DocumentListener check = new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { showProblems(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { showProblems(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { showProblems(); }
+        };
+        headers.getDocument().addDocumentListener(check);
+        ttlWaits.getDocument().addDocumentListener(check);
 
         JButton save = Ui.button("Save settings", e -> saveSettings());
         JButton stop = Ui.button("Stop running profiles", e -> {
@@ -123,7 +135,8 @@ public class CacheKeyMapperExtension implements BurpExtension {
                 Ui.field("Delay between requests (ms): ", delayMs),
                 Ui.field("Request budget per endpoint: ", budget),
                 Ui.row(scopeOnly, reportIssues),
-                Ui.row(save, stop, stats));
+                Ui.row(save, stop, stats),
+                problem);
         JPanel config = new JPanel(new GridLayout(1, 2, 8, 0));
         config.add(left);
         config.add(right);
@@ -145,10 +158,20 @@ public class CacheKeyMapperExtension implements BurpExtension {
         JPanel root = new JPanel(new BorderLayout());
         root.add(top, BorderLayout.NORTH);
         root.add(table, BorderLayout.CENTER);
+        showProblems();
         return root;
     }
 
+    /** Shows the setting entries that will be ignored under the settings. Must be called on the EDT. */
+    private void showProblems() {
+        List<String> bad = new ArrayList<>();
+        for (String p : KeyProbes.headerProblems(headers.getText())) bad.add("Headers: " + p);
+        for (String p : KeyProbes.waitProblems(ttlWaits.getText())) bad.add("TTL: " + p);
+        problem.setText(bad.isEmpty() ? " " : "Ignored settings: " + String.join("; ", bad));
+    }
+
     private void saveSettings() {
+        showProblems();
         Ui.savePref(api, "ckm.headers", headers.getText());
         Ui.savePref(api, "ckm.waits", ttlWaits.getText());
         Ui.savePrefBool(api, "ckm.siblings", siblings.isSelected());
@@ -564,8 +587,8 @@ public class CacheKeyMapperExtension implements BurpExtension {
                             + "ignores.",
                         at.aRr(), AuditIssueSeverity.MEDIUM, confidence(),
                         at.aRr(), at.bRr()));
-            } catch (Exception e) {
-                // Community edition: issues are unavailable; the table still shows the result.
+            } catch (RuntimeException e) {
+                issueFailed(e);
             }
         }
 
@@ -588,8 +611,8 @@ public class CacheKeyMapperExtension implements BurpExtension {
                         "Knowing exactly which inputs a cache keys on is the basis for assessing web cache poisoning, "
                             + "cache deception and cache-key normalisation issues.",
                         baseline.rr(), AuditIssueSeverity.INFORMATION, confidence(), baseline.rr()));
-            } catch (Exception e) {
-                // Community edition
+            } catch (RuntimeException e) {
+                issueFailed(e);
             }
         }
     }
@@ -599,8 +622,16 @@ public class CacheKeyMapperExtension implements BurpExtension {
         return Similarity.score(a.replaceAll("\\d+", "0"), b.replaceAll("\\d+", "0")) >= 0.9;
     }
 
+    /** Burp issues need Burp Suite Professional; the result stays in the table either way. */
+    private void issueFailed(RuntimeException e) {
+        api.logging().logToError(TAB + ": could not add the issue to Burp (issues need Burp Suite Professional; "
+                + "the result is still in the CacheKey Mapper table): " + e);
+    }
+
     private void addRow(String url, String dim, String probe, String result, String conf, String detail,
                         Color color, LinkedHashMap<String, HttpRequestResponse> msgs) {
+        ResultsTable table = this.table;
+        if (table == null) return;
         table.add(new Object[]{counter.incrementAndGet(), url, dim, probe, result, conf, detail}, color, msgs);
     }
 
@@ -609,7 +640,7 @@ public class CacheKeyMapperExtension implements BurpExtension {
                 + " | Unkeyed + reflected: " + reflectedCount.get()));
     }
 
-    private void log(String s) { api.logging().logToOutput(NAME + ": " + s); }
+    private void log(String s) { api.logging().logToOutput(TAB + ": " + s); }
 
     private static String stack(Throwable t) {
         java.io.StringWriter w = new java.io.StringWriter();

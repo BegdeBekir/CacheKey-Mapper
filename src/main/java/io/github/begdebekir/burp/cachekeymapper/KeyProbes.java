@@ -216,6 +216,42 @@ public final class KeyProbes {
         return out;
     }
 
+    /** Entries of the header list that will be ignored, with the reason (empty when all are usable). */
+    public static List<String> headerProblems(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null) return out;
+        for (String p : text.split("[,\\n]")) {
+            String t = p.trim();
+            if (t.isEmpty()) continue;
+            if (!t.matches("[A-Za-z0-9-]+")) out.add("\"" + t + "\" is not a header name");
+            else if (t.equalsIgnoreCase("host")) out.add("Host is never tested (it is always part of the key)");
+        }
+        return out;
+    }
+
+    /** Entries of the TTL list that will be ignored, with the reason (empty when all are usable). */
+    public static List<String> waitProblems(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null) return out;
+        int last = 0, n = 0;
+        for (String p : text.split("[,\\s]+")) {
+            String t = p.trim();
+            if (t.isEmpty()) continue;
+            int v;
+            try {
+                v = Integer.parseInt(t);
+            } catch (NumberFormatException e) {
+                out.add("\"" + t + "\" is not a number of seconds");
+                continue;
+            }
+            if (v <= 0 || v > 3600) out.add(v + " is outside 1-3600 s");
+            else if (v <= last) out.add(v + " is not larger than the previous wait");
+            else if (++n > 6) out.add(v + ": at most 6 waits are used");
+            else last = v;
+        }
+        return out;
+    }
+
     /** Parses "5, 30, 120" into increasing positive waits in seconds (at most 6). */
     public static int[] waits(String text) {
         List<Integer> l = new ArrayList<>();
